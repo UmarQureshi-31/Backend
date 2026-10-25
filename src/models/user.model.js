@@ -26,11 +26,27 @@ const userSchema = new Schema(
       index: true,
     },
     avatar: {
-      type: String, // cloudinary url
+      type: {
+        url: {
+          type: String, // cloudinary url
+          required: true,
+        },
+        public_id: {
+          type: String,
+          required: true,
+        },
+      },
       required: true,
     },
     coverImage: {
-      type: String, // cloudinary url
+      url: {
+        type: String, // cloudinary url
+        default: "",
+      },
+      public_id: {
+        type: String,
+        default: "",
+      },
     },
     watchHistory: [
       {

@@ -27,9 +27,25 @@ const uploadOnCloudinary = async (localFilePath) => {
     return response;
   } catch (error) {
     console.log("CLOUDINARY UPLOAD ERROR: ", error);
-    fs.unlinkSync(localFilePath); // remove the locally saved temporary file as the upload operation got failed
+    if (fs.existsSync(localFilePath)) {
+      fs.unlinkSync(localFilePath); // remove the locally saved temporary file as the upload operation got failed
+    }
+
     return null;
   }
 };
 
-export { uploadOnCloudinary };
+const deleteFromCloudinary = async (publicID) => {
+  try {
+    if (!publicID) return null;
+
+    const response = await cloudinary.uploader.destroy(publicID);
+
+    return response;
+  } catch (error) {
+    console.log("CLOUDINARY DELETE ERROR:", error);
+    return null;
+  }
+};
+
+export { uploadOnCloudinary, deleteFromCloudinary };

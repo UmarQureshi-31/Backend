@@ -1,7 +1,10 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { User } from "../models/user.model.js";
-import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import {
+  deleteFromCloudinary,
+  uploadOnCloudinary,
+} from "../utils/cloudinary.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
@@ -76,8 +79,14 @@ const registerUser = asyncHandler(async (req, res) => {
 
   const user = await User.create({
     fullName,
-    avatar: avatar.url,
-    coverImage: coverImage?.url || "",
+    avatar: {
+      url: avatar.url,
+      public_id: avatar.public_id,
+    },
+    coverImage: {
+      url: coverImage?.url || "",
+      public_id: coverImage?.public_id || "",
+    },
     email,
     password,
     username: username.toLowerCase(),
@@ -193,7 +202,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
       process.env.REFRESH_TOKEN_SECRET
     );
 
-    const user = User.findById(decodedToken?._id);
+    const user = await User.findById(decodedToken?._id);
 
     if (!user) {
       throw new ApiError(401, "Invalid refresh token");
@@ -284,19 +293,48 @@ const updateUserAvatar = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Avatar file is missing");
   }
 
+  const existingUser = await User.findById(req.user?._id);
+
+  if (!existingUser) {
+    throw new ApiError(404, "User not found");
+  }
+
+  const oldAvatarPublicId = existingUser.avatar?.public_id;
+
   const avatar = await uploadOnCloudinary(avatarLocalPath);
 
-  if (!avatar.url) {
+  if (!avatar?.url || !avatar?.public_id) {
     throw new ApiError(400, "Error while uploading an avatar");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user?._id,
     {
-      $set: { avatar: avatar.url },
+      $set: {
+        avatar: {
+          url: avatar.url,
+          public_id: avatar.public_id,
+        },
+      },
     },
     { returnDocument: "after" }
-  ).select("-password");
+  ).select("-password -refreshToken");
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  if (oldAvatarPublicId) {
+    const deletion = await deleteFromCloudinary(oldAvatarPublicId);
+
+    if (deletion?.result !== "ok") {
+      console.error(
+        "Old avatar could not be deleted: ",
+        oldAvatarPublicId,
+        deletion
+      );
+    }
+  }
 
   return res
     .status(200)
@@ -310,19 +348,48 @@ const updateUserCoverImage = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Cover Image file is missing");
   }
 
+  const existingUser = await User.findById(req.user?._id);
+
+  if (!existingUser) {
+    throw new ApiError(404, "User not found");
+  }
+
+  const oldCoverImagePublicId = existingUser.coverImage?.public_id;
+
   const coverImage = await uploadOnCloudinary(coverImageLocalPath);
 
-  if (!coverImage) {
+  if (!coverImage.url || !coverImage.public_id) {
     throw new ApiError(400, "Error while uploading Cover Image");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user?._id,
     {
-      $set: { coverImage: coverImage.url },
+      $set: {
+        coverImage: {
+          url: coverImage.url,
+          public_id: coverImage.public_id,
+        },
+      },
     },
     { returnDocument: "after" }
-  ).select("-password");
+  ).select("-password -refreshToken");
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  if (oldCoverImagePublicId) {
+    const deletion = await deleteFromCloudinary(oldCoverImagePublicId);
+
+    if (deletion?.result !== "ok") {
+      console.error(
+        "Old avatar could not be deleted: ",
+        oldCoverImagePublicId,
+        deletion
+      );
+    }
+  }
 
   return res
     .status(200)
@@ -471,3 +538,4 @@ export {
   getUserChannelProfile,
   getWatchHistory,
 };
+
