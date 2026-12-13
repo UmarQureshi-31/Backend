@@ -35,11 +35,13 @@ const uploadOnCloudinary = async (localFilePath) => {
   }
 };
 
-const deleteFromCloudinary = async (publicID) => {
+const deleteFromCloudinary = async (publicID, resourceType = "image") => {
   try {
     if (!publicID) return null;
 
-    const response = await cloudinary.uploader.destroy(publicID);
+    const response = await cloudinary.uploader.destroy(publicID, {
+      resource_type: resourceType,
+    });
 
     return response;
   } catch (error) {
